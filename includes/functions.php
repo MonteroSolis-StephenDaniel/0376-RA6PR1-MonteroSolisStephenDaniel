@@ -214,7 +214,7 @@ function getUserProjects($userId) {
 }
 
 // Crear projecte
-function createProject($name, $description, $clientId, $budgetHours, $startDate, $endDate) {
+function createProject($name, $description, $clientName, $budgetHours, $startDate, $endDate) {
     try {
         $user = getCurrentUser();
 
@@ -224,7 +224,7 @@ function createProject($name, $description, $clientId, $budgetHours, $startDate,
         $stmt = executeQuery($sql, [
             ':name' => cleanInput($name),
             ':description' => cleanInput($description),
-            ':client_name' => cleanInput($clientId),
+            ':client_name' => cleanInput($clientName),
             ':budget_hours' => floatval($budgetHours),
             ':start_date' => $startDate,
             ':end_date' => $endDate,
@@ -379,7 +379,11 @@ function getAllUsers($departmentId = null) {
 
         $sql .= " ORDER BY u.last_name, u.first_name";
 
-        $stmt = executeQuery($sql, [':department_id' => $departmentId]);
+        $params = [];
+        if ($departmentId) {
+            $params[':department_id'] = $departmentId;
+        }
+        $stmt = executeQuery($sql, $params);
         return $stmt->fetchAll();
 
     } catch (Exception $e) {
