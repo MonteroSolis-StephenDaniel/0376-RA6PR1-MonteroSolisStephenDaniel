@@ -340,9 +340,9 @@ foreach ($weekEntries as $entry) {
                         <select name="project_id" id="project_id">
                             <option value="">-- Cap projecte específic --</option>
                             <?php foreach ($projects as $project): ?>
-                                <option value="<?php echo $project['id']; ?>">
-                                    <?php echo htmlspecialchars($project['name']); ?>
-                                </option>
+                            <option value="<?php echo $project['id']; ?>">
+                                <?php echo htmlspecialchars($project['name']); ?>
+                            </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -492,6 +492,7 @@ foreach ($weekEntries as $entry) {
         function updateWorkingTime() {
             const now = new Date();
             const diff = now - clockInTime;
+            
             const hours = Math.floor(diff / 3600000);
             const minutes = Math.floor((diff % 3600000) / 60000);
             const seconds = Math.floor((diff % 60000) / 1000);

@@ -57,6 +57,7 @@ $message = '';
 $messageType = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && hasRole(['admin', 'manager'])) {
+    // Crear projecte
     if (isset($_POST['action']) && $_POST['action'] === 'create_project') {
         $name = cleanInput($_POST['name']);
         $description = cleanInput($_POST['description']);
@@ -64,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && hasRole(['admin', 'manager'])) {
         $budgetHours = floatval($_POST['budget_hours']);
         $startDate = $_POST['start_date'];
         $endDate = $_POST['end_date'];
+        $assignedUserId = !empty($_POST['assigned_user']) ? intval($_POST['assigned_user']) : null;
 
         if (empty($name)) {
             $message = 'El nom del projecte és obligatori';
@@ -71,15 +73,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && hasRole(['admin', 'manager'])) {
         } else {
             $result = createProject($name, $description, $clientName, $budgetHours, $startDate, $endDate);
             if ($result['success']) {
+                $projectId = $result['id'];
+                
+                // 🔴 FORZAMOS ASIGNACIÓN DIRECTA EN BASE DE DATOS SIN FUNCIONES
+                if ($assignedUserId) {
+                    $sql = "INSERT INTO project_members (project_id, user_id, role_in_project, assigned_hours)
+                            VALUES (:pid, :uid, 'member', 0)
+                            ON DUPLICATE KEY UPDATE role_in_project = 'member'";
+                    executeQuery($sql, [':pid' => $projectId, ':uid' => $assignedUserId]);
+                }
+                
                 $message = 'Projecte creat correctament';
                 $messageType = 'success';
-                // Recarregar projectes
-                header('Location: proyectos.php?success=1');
-                exit;
+                
+        // Desactivar cache COMPLETAMENTE
+        header("Cache-Control: no-store, no-cache, must-revalidate, max-age=0");
+        header("Cache-Control: post-check=0, pre-check=0", false);
+        header("Pragma: no-cache");
+        header('Location: proyectos.php?success=1&rnd=' . time());
+        exit;
             } else {
                 $message = $result['message'];
                 $messageType = 'error';
             }
+        }
+    }
+    
+    // Esborrar projecte
+    if (isset($_POST['action']) && $_POST['action'] === 'delete_project') {
+        $projectId = intval($_POST['project_id']);
+        $result = deleteProject($projectId);
+        
+        if ($result['success']) {
+            header('Location: proyectos.php?deleted=1');
+            exit;
+        } else {
+            $message = $result['message'];
+            $messageType = 'error';
         }
     }
 }
@@ -403,6 +433,9 @@ if (hasRole(['admin', 'manager'])) {
         <?php if (isset($_GET['success'])): ?>
             <div class="alert alert-success">Projecte creat correctament</div>
         <?php endif; ?>
+        <?php if (isset($_GET['deleted'])): ?>
+            <div class="alert alert-success">Projecte esborrat correctament</div>
+        <?php endif; ?>
 
         <!-- Llistat de projectes -->
         <div class="section">
@@ -451,6 +484,16 @@ if (hasRole(['admin', 'manager'])) {
                         📅 <?php echo date('d/m/Y', strtotime($project['start_date'])); ?> -
                         <?php echo date('d/m/Y', strtotime($project['end_date'])); ?>
                     </p>
+                    <?php endif; ?>
+                    
+                    <?php if (hasRole(['admin', 'manager'])): ?>
+                    <div style="margin-top: 1rem; text-align: right;">
+                        <form method="POST" action="proyectos.php" onsubmit="return confirm('Estàs segur que vols esborrar aquest projecte? Aquesta acció no es pot desfer.')">
+                            <input type="hidden" name="action" value="delete_project">
+                            <input type="hidden" name="project_id" value="<?php echo $project['id']; ?>">
+                            <button type="submit" class="btn btn-sm" style="background-color: #dc3545; color: white;">🗑️ Esborrar</button>
+                        </form>
+                    </div>
                     <?php endif; ?>
                 </div>
                 <?php endforeach; ?>
@@ -536,12 +579,25 @@ if (hasRole(['admin', 'manager'])) {
                            value="<?php echo date('Y-m-d'); ?>">
                 </div>
 
-                <div class="form-group">
-                    <label for="end_date">Data de Fi</label>
-                    <input type="date" id="end_date" name="end_date">
-                </div>
+                 <div class="form-group">
+                     <label for="end_date">Data de Fi</label>
+                     <input type="date" id="end_date" name="end_date">
+                 </div>
 
-                <div class="form-actions">
+                 <div class="form-group">
+                     <label for="assigned_user">Assignar a Usuari</label>
+                     <select id="assigned_user" name="assigned_user">
+                         <option value="">-- Sense assignar --</option>
+                         <?php foreach ($users as $u): ?>
+                         <option value="<?php echo $u['id']; ?>">
+                             <?php echo htmlspecialchars($u['first_name'] . ' ' . $u['last_name']); ?>
+                             (<?php echo $u['role']; ?>)
+                         </option>
+                         <?php endforeach; ?>
+                     </select>
+                 </div>
+
+                 <div class="form-actions">
                     <button type="button" class="btn" onclick="closeModal()">Cancel·lar</button>
                     <button type="submit" class="btn btn-primary">Crear Projecte</button>
                 </div>

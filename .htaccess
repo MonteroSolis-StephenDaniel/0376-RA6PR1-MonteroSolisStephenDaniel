@@ -2,7 +2,13 @@
 # 0376-RA6PR1-MonteroSolisStephenDaniel
 
 # Evitar l'accés directe a fitxers sensibles
-<FilesMatch "\.(php|sql|inc|config)$">
+<FilesMatch "\.(sql|inc|config)$">
+    Order Allow,Deny
+    Deny from all
+</FilesMatch>
+
+# Denegar accés a arxius PHP fora del directori public
+<FilesMatch "^(?!public/).*\.php$">
     Order Allow,Deny
     Deny from all
 </FilesMatch>

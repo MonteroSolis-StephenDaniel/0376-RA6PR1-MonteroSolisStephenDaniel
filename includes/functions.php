@@ -198,14 +198,19 @@ function getCurrentClockIn($userId) {
 // Obtenir projectes d'un usuari
 function getUserProjects($userId) {
     try {
-        $sql = "SELECT p.id, p.name, p.description, p.status, p.budget_hours,
-                       pm.role_in_project, pm.assigned_hours
+        // Obtener proyectos donde el usuario es miembro O es el creador del proyecto
+        $sql = "SELECT DISTINCT p.id, p.name, p.description, p.status, p.budget_hours, p.start_date, p.end_date,
+                       COALESCE(pm.role_in_project, 'creator') as role_in_project, 
+                       COALESCE(pm.assigned_hours, 0) as assigned_hours
                 FROM projects p
-                JOIN project_members pm ON p.id = pm.project_id
-                WHERE pm.user_id = :user_id AND p.status = 'active'
+                LEFT JOIN project_members pm ON p.id = pm.project_id
+                WHERE (pm.user_id = :user_id OR p.created_by = :user_id2) AND p.status = 'active'
                 ORDER BY p.name";
 
-        $stmt = executeQuery($sql, [':user_id' => $userId]);
+        $stmt = executeQuery($sql, [
+            ':user_id' => $userId,
+            ':user_id2' => $userId
+        ]);
         return $stmt->fetchAll();
 
     } catch (Exception $e) {
@@ -218,8 +223,8 @@ function createProject($name, $description, $clientName, $budgetHours, $startDat
     try {
         $user = getCurrentUser();
 
-        $sql = "INSERT INTO projects (name, description, client_name, budget_hours, start_date, end_date, created_by)
-                VALUES (:name, :description, :client_name, :budget_hours, :start_date, :end_date, :created_by)";
+        $sql = "INSERT INTO projects (name, description, client_name, budget_hours, start_date, end_date, created_by, status)
+                VALUES (:name, :description, :client_name, :budget_hours, :start_date, :end_date, :created_by, 'active')";
 
         $stmt = executeQuery($sql, [
             ':name' => cleanInput($name),
@@ -232,7 +237,13 @@ function createProject($name, $description, $clientName, $budgetHours, $startDat
         ]);
 
         if ($stmt) {
-            return ['success' => true, 'message' => 'Projecte creat correctament', 'id' => getLastInsertId()];
+            global $pdo;
+            $projectId = $pdo->lastInsertId();
+            
+            // Asignar automàticament el creador del projecte com a membre
+            assignUserToProject($projectId, $user['id'], 'lead', 0);
+            
+            return ['success' => true, 'message' => 'Projecte creat correctament', 'id' => $projectId];
         }
 
         return ['success' => false, 'message' => "Error en crear el projecte"];
@@ -371,7 +382,7 @@ function getAllUsers($departmentId = null) {
                        u.hire_date, u.is_active, d.name as department_name
                 FROM users u
                 LEFT JOIN departments d ON u.department_id = d.id
-                WHERE u.id != 1"; // Excloure admin principal
+                WHERE 1=1";
 
         if ($departmentId) {
             $sql .= " AND u.department_id = :department_id";
@@ -413,5 +424,17 @@ function getAllActiveProjects() {
 
     } catch (Exception $e) {
         return [];
+    }
+}
+
+// Esborrar projecte
+function deleteProject($projectId) {
+    try {
+        $sql = "DELETE FROM projects WHERE id = :project_id";
+        $stmt = executeQuery($sql, [':project_id' => $projectId]);
+        
+        return ['success' => true, 'message' => 'Projecte esborrat correctament'];
+    } catch (Exception $e) {
+        return ['success' => false, 'message' => "Error: " . $e->getMessage()];
     }
 }

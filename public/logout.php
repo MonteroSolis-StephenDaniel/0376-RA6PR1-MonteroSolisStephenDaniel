@@ -17,3 +17,7 @@ require_once __DIR__ . '/../includes/auth.php';
 
 // Tancar sessió
 logoutUser();
+
+// Redireccionar a la pàgina de login
+header('Location: login.php');
+exit;

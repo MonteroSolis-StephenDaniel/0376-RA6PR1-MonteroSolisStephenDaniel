@@ -71,6 +71,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $messageType = 'error';
         }
     }
+
+    // Eliminar usuari (només admin)
+    if (isset($_POST['action']) && $_POST['action'] === 'delete_user' && hasRole('admin')) {
+        $targetUserId = intval($_POST['user_id']);
+        
+        // No permetre eliminar-se a si mateix
+        if ($targetUserId == $userId) {
+            $message = 'No pots eliminar el teu propi usuari';
+            $messageType = 'error';
+        } else {
+            try {
+                // Marcar usuari com inactiu (soft delete)
+                $sql = "UPDATE users SET is_active = 0 WHERE id = :id";
+                executeQuery($sql, [':id' => $targetUserId]);
+                
+                $message = 'Usuari eliminat correctament';
+                $messageType = 'success';
+            } catch (Exception $e) {
+                $message = 'Error en eliminar l\'usuari: ' . $e->getMessage();
+                $messageType = 'error';
+            }
+        }
+    }
 }
 
 // Obtenir dades per a l'administració
@@ -454,6 +477,9 @@ try {
                             <th>Email</th>
                             <th>Rol</th>
                             <th>Departament</th>
+                            <?php if (hasRole('admin')): ?>
+                            <th>Accions</th>
+                            <?php endif; ?>
                         </tr>
                     </thead>
                     <tbody>
@@ -480,6 +506,19 @@ try {
                                 </span>
                             </td>
                             <td><?php echo htmlspecialchars($u['department_name'] ?? '---'); ?></td>
+                            <?php if (hasRole('admin')): ?>
+                            <td>
+                                <?php if ($u['id'] != $userId): ?>
+                                <form method="POST" action="admin.php" onsubmit="return confirm('Estàs segur que vols eliminar aquest usuari?');" style="display: inline;">
+                                    <input type="hidden" name="action" value="delete_user">
+                                    <input type="hidden" name="user_id" value="<?php echo $u['id']; ?>">
+                                    <button type="submit" class="btn btn-sm" style="background-color: #dc3545; color: white;">🗑️ Eliminar</button>
+                                </form>
+                                <?php else: ?>
+                                <span class="text-muted">---</span>
+                                <?php endif; ?>
+                            </td>
+                            <?php endif; ?>
                         </tr>
                         <?php endforeach; ?>
                     </tbody>

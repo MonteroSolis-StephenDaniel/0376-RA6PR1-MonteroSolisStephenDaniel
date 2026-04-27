@@ -28,8 +28,10 @@ function getDBConnection() {
             $options = [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION, // Llençar excepcions en cas d'error
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,       // Retornar arrays associatius
-                PDO::ATTR_EMULATE_PREPARES   => false,                  // Utilitzar prepared statements natius
-                PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"
+                PDO::ATTR_EMULATE_PREPARES   => false,                  // Utilizar prepared statements natius
+                PDO::ATTR_PERSISTENT         => true,                   // Conexiones persistentes (evita reconexiones)
+                PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci",
+                PDO::ATTR_TIMEOUT             => 5                       // Timeout general
             ];
 
             // Crear la connexió PDO
@@ -62,6 +64,27 @@ function executeQuery($sql, $params = []) {
         $stmt->execute($params);
         return $stmt;
     } catch (PDOException $e) {
+        // Si error de conexión, intentar reconectar una vez
+        if (str_contains($e->getMessage(), 'unable to connect') || 
+            str_contains($e->getMessage(), 'Lost connection') ||
+            str_contains($e->getMessage(), 'has gone away')) {
+            
+            error_log("Intento de reconexión automatica a base de datos...");
+            
+            // Reiniciar conexion
+            closeDBConnection();
+            $pdo = getDBConnection();
+            
+            // Intentar consulta una vez mas
+            try {
+                $stmt = $pdo->prepare($sql);
+                $stmt->execute($params);
+                return $stmt;
+            } catch (PDOException $e2) {
+                error_log("Error despues de reconexion: " . $e2->getMessage());
+            }
+        }
+        
         error_log("Error en executar consulta: " . $e->getMessage());
         return false;
     }
